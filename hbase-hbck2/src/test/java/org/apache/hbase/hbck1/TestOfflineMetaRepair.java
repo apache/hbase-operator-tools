@@ -114,16 +114,15 @@ public class TestOfflineMetaRepair {
     HRegion meta = HRegion.openReadOnlyFileSystemHRegion(conf, fs, metaDir,
       RegionInfoBuilder.FIRST_META_REGIONINFO, metaDescriptor);
     Set<String> regions = new HashSet<>();
-    try (RegionScanner scanner =
-      meta.getScanner(new Scan().addColumn(HConstants.CATALOG_FAMILY,
-        HConstants.REGIONINFO_QUALIFIER))) {
+    try (RegionScanner scanner = meta.getScanner(
+      new Scan().addColumn(HConstants.CATALOG_FAMILY, HConstants.REGIONINFO_QUALIFIER))) {
       List<Cell> cells = new ArrayList<>();
       boolean more;
       do {
         more = scanner.next(cells);
         for (Cell cell : cells) {
-          RegionInfo info = RegionInfo.parseFromOrNull(cell.getValueArray(),
-            cell.getValueOffset(), cell.getValueLength());
+          RegionInfo info = RegionInfo.parseFromOrNull(cell.getValueArray(), cell.getValueOffset(),
+            cell.getValueLength());
           if (info != null && info.getTable().equals(tableName)) {
             regions.add(info.getEncodedName());
           }
