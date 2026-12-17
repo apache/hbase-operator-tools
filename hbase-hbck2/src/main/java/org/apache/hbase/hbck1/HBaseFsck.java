@@ -1824,11 +1824,20 @@ public class HBaseFsck extends Configured implements Closeable {
     // TODO check to make sure hbase is offline. (or at least the table
     // currently being worked on is off line)
 
-    // Determine what's on HDFS
+    // Determine what's on HDFS. The new hbase:meta replaces the old one entirely, so it must be
+    // built from every table directory, not only the ones a caller may have included.
+    Path rootDir = CommonFSUtils.getRootDir(getConf());
+    FileSystem fs = rootDir.getFileSystem(getConf());
+    tableDirs.addAll(FSUtils.getTableDirs(fs, rootDir));
     loadHdfsRegionDirs(); // populating regioninfo table.
 
     int errs = errors.getErrorList().size();
     tablesInfo = loadHdfsRegionInfos(); // update tableInfos based on region info in fs.
+    if (tablesInfo.keySet().stream().allMatch(TableName::isMetaTableName)) {
+      LOG.error("Found no table regions under {}; refusing to replace hbase:meta with an empty "
+        + "table. Check the HBase root directory.", rootDir);
+      return false;
+    }
     checkHdfsIntegrity(false, false);
 
     // make sure ok.
@@ -1885,7 +1894,10 @@ public class HBaseFsck extends Configured implements Closeable {
   private HRegion createNewMeta() throws IOException {
     Path rootdir = CommonFSUtils.getRootDir(getConf());
     RegionInfo ri = RegionInfoBuilder.FIRST_META_REGIONINFO;
-    TableDescriptor td = new FSTableDescriptors(getConf()).get(TableName.META_TABLE_NAME);
+    // The old hbase:meta directory, including its .tabledesc, has just been sidelined, so write a
+    // fresh descriptor the same way MasterFileSystem.bootstrap() does instead of reading it.
+    TableDescriptor td = FSTableDescriptors.tryUpdateAndGetMetaTableDescriptor(getConf(),
+      rootdir.getFileSystem(getConf()), rootdir);
     ChunkCreator.initialize(MemStoreLAB.CHUNK_SIZE_DEFAULT, false, 0, 0, 0, null,
       MemStoreLAB.INDEX_CHUNK_SIZE_PERCENTAGE_DEFAULT);
     WAL wal = createWal(getConf(), rootdir, ri);
